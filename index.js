@@ -14,7 +14,7 @@ const log = m => { logs.push(new Date().toLocaleTimeString() + '  ' + m); if (lo
 const store = new ShortcutStore(process.env.COMMANDS_FILE || './commands.json');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const air = b => !b || /air$/.test(b.name), liquid = b => b && /lava|water/.test(b.name);
-const movements = (b, careful) => { const m = new Movements(b); m.canDig = !careful; return m; };
+const movements = (b, careful) => { const m = new Movements(b); m.canDig = !careful; m.canPlace = !careful; m.allowSprinting = true; return m; };
 
 // Each task returns { stop } or null. Only one long task runs per bot at a time.
 const TASKS = {
@@ -86,11 +86,15 @@ const TASKS = {
     const b = c.bot, name = target || user; let ent, last = 0;
     const seen = () => b.players[name] && b.players[name].entity;
     if (!seen()) { c.say(`Can't see ${name}`); return null; }
+    const equipBestWeapon = () => {
+      const w = b.inventory.items().find(i => /sword|_axe/.test(i.name));
+      if (w) b.equip(w, 'hand').catch(() => {});
+    };
     const t = setInterval(() => {
       const e = seen();
       if (e && e !== ent) { ent = e; b.pathfinder.setMovements(movements(b, careful)); b.pathfinder.setGoal(new goals.GoalFollow(e, 2), true); }
-      const m = b.nearestEntity(x => (x.type === 'hostile' || x.kind === 'Hostile mobs') && x.position.distanceTo(b.entity.position) < 4);
-      if (m) { b.lookAt(m.position.offset(0, m.height * .9, 0)); if (Date.now() - last > 650) { b.attack(m); last = Date.now(); } }
+      const m = b.nearestEntity(x => (x.type === 'hostile' || x.kind === 'Hostile mobs') && (x.position.distanceTo(b.entity.position) < 6 || (e && x.position.distanceTo(e.position) < 6)));
+      if (m) { equipBestWeapon(); b.lookAt(m.position.offset(0, m.height * .9, 0)); if (Date.now() - last > 600) { b.attack(m); last = Date.now(); } }
     }, 300);
     return { stop: () => { clearInterval(t); b.pathfinder.setGoal(null); } };
   },
