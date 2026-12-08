@@ -1,0 +1,48 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bot host</title>
+<style>
+:root{--bg:#1d2318;--panel:#2a3223;--ink:#eef2e6;--mute:#9aa68c;--ok:#7bd957;--bad:#e5604d;--warn:#e8c14a;--line:#3d4833}
+*{box-sizing:border-box}body{margin:auto;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;padding:16px;max-width:640px}
+h1{font-size:1.4rem;margin:8px 0 2px}.sub{color:var(--mute);margin:0 0 16px}
+.box{background:var(--panel);border:2px solid var(--line);padding:12px;margin-bottom:12px}
+.bot{display:flex;align-items:center;gap:10px;padding:6px 0;flex-wrap:wrap}.bot b{flex:1;min-width:90px}
+.dot{width:14px;height:14px;background:var(--bad)}.online .dot{background:var(--ok)}.connecting .dot{background:var(--warn)}
+.task{color:var(--mute);font-size:.9rem}
+button,input{font:inherit;padding:8px 12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:0}
+button{cursor:pointer;font-weight:700}button:focus-visible,input:focus-visible{outline:3px solid var(--ok)}
+.go{background:var(--ok);color:#10200a;border-color:var(--ok)}.no{background:var(--bad);color:#fff;border-color:var(--bad)}
+.row{display:flex;gap:8px}.row input{flex:1;min-width:0}
+pre{margin:0;max-height:280px;overflow:auto;font:13px/1.5 ui-monospace,monospace;color:var(--mute);white-space:pre-wrap}
+</style></head><body>
+<h1>Minecraft bot host</h1><p class="sub" id="srv">Loading…</p>
+<div class="box" id="bots"></div>
+<div class="box"><div class="row"><input id="line" placeholder="*pixi afk!11  or  *all 0" autocapitalize="off"><button onclick="cmd()">Send</button></div>
+<div class="row" style="margin-top:8px"><button class="no" onclick="post('cmd',{line:'*all 0'})">Stop all tasks</button></div></div>
+<div class="box" id="aibox" hidden><div class="row"><input id="ai" placeholder="Tell the AI what to do"><button onclick="askAI()">Ask</button></div><pre id="aiout" style="margin-top:8px;color:var(--ink)"></pre></div>
+<div class="box"><pre id="log"></pre></div>
+<div class="box"><input id="pw" type="password" placeholder="Dashboard password (if set)" style="width:100%"></div>
+<script>
+const $=id=>document.getElementById(id), pw=$('pw');
+try{pw.value=localStorage.pw||''}catch(e){}
+pw.addEventListener('input',()=>{try{localStorage.pw=pw.value}catch(e){}});
+const hd=()=>({'Content-Type':'application/json','x-pass':pw.value});
+async function post(p,b){await fetch('/api/'+p,{method:'POST',headers:hd(),body:JSON.stringify(b||{})});load()}
+function cmd(){const l=$('line');if(l.value.trim())post('cmd',{line:l.value});l.value=''}
+$('line').addEventListener('keydown',e=>{if(e.key==='Enter')cmd()});
+async function askAI(){const i=$('ai'),m=i.value.trim();if(!m)return;i.value='';$('aiout').textContent='Thinking…';
+try{const r=await fetch('/api/ai',{method:'POST',headers:hd(),body:JSON.stringify({msg:m})});$('aiout').textContent=(await r.json()).reply||'No reply'}catch(e){$('aiout').textContent='Request failed'}load()}
+function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e}
+function render(d){
+  $('aibox').hidden=!d.ai;
+  $('srv').textContent=d.host+':'+d.port+(d.owners?'':'  |  OWNERS not set, in-game commands are ignored');
+  const w=$('bots');w.textContent='';
+  for(const b of d.bots){
+    const r=el('div','bot '+b.status);r.append(el('span','dot'),el('b','',b.name),el('span','task',b.status+(b.task?' · '+b.task:'')));
+    const g=el('button','go','Start');g.onclick=()=>post('start',{bot:b.name});
+    const s=el('button','no','Stop');s.onclick=()=>post('stop',{bot:b.name});
+    r.append(g,s);w.append(r);
+  }
+  $('log').textContent=d.logs.slice().reverse().join('\n')||'No activity yet.';
+}
+async function load(){try{const r=await fetch('/api/status',{headers:hd()});if(!r.ok)throw 0;render(await r.json())}catch(e){$('srv').textContent='Enter the dashboard password below.'}}
+load();setInterval(load,3000);
+</script></body></html>
