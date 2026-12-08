@@ -22,3 +22,5 @@ Java only (mineflayer). For Bedrock players, use a Geyser-enabled Java server. F
 Env: AI_API_KEY, AI_PROVIDER (anthropic|gemini), AI_MODEL, DASH_PASSWORD (required), GITHUB_REPO (owner/name), GITHUB_TOKEN, GITHUB_BRANCH (main),
 AI_MAX_COMMITS_PER_HOUR (5), AI_AUTO=true (lets it fix repeated code errors itself, max once per 30 min).
 Type requests in the dashboard AI box. It can send bot commands and edit repo files; edits are syntax-checked, pushed as one commit, and Render redeploys. ai.js is locked.
+
+This repository is managed by an AI operator.
