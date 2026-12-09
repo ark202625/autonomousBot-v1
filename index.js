@@ -14,7 +14,47 @@ const log = m => { logs.push(new Date().toLocaleTimeString() + '  ' + m); if (lo
 const store = new ShortcutStore(process.env.COMMANDS_FILE || './commands.json');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const air = b => !b || /air$/.test(b.name), liquid = b => b && /lava|water/.test(b.name);
-const movements = (b, careful) => { const m = new Movements(b); m.canDig = !careful; m.canPlace = !careful; m.allowSprinting = true; return m; };
+const movements = (b, careful) => {
+  const m = new Movements(b);
+  m.canDig = !careful;
+  m.canPlace = !careful;
+  m.allowSprinting = true;
+  m.allow1x1tunnels = !careful;
+  return m;
+};
+
+const placeBlockAt = async (b, targetPos) => {
+  const item = b.inventory.items().find(i => /dirt|cobblestone|stone|planks|rack/.test(i.name) || (i.stackSize && !/sword|pickaxe|axe|shovel|hoe|bow|helmet|chestplate|leggings|boots|totem|shield/.test(i.name)));
+  if (!item) return false;
+  const offsets = [
+    { pos: targetPos.offset(0, -1, 0), face: { x: 0, y: 1, z: 0 } },
+    { pos: targetPos.offset(0, 1, 0), face: { x: 0, y: -1, z: 0 } },
+    { pos: targetPos.offset(-1, 0, 0), face: { x: 1, y: 0, z: 0 } },
+    { pos: targetPos.offset(1, 0, 0), face: { x: -1, y: 0, z: 0 } },
+    { pos: targetPos.offset(0, 0, -1), face: { x: 0, y: 0, z: 1 } },
+    { pos: targetPos.offset(0, 0, 1), face: { x: 0, y: 0, z: -1 } },
+  ];
+  const ref = offsets.find(o => {
+    const blk = b.blockAt(o.pos);
+    return blk && !air(blk) && !liquid(blk);
+  });
+  if (!ref) return false;
+  try {
+    await b.equip(item, 'hand');
+    await b.placeBlock(b.blockAt(ref.pos), ref.face);
+    return true;
+  } catch (e) { return false; }
+};
+
+const breakObstacle = async (b, block) => {
+  if (!block || air(block) || liquid(block) || !block.diggable) return false;
+  try {
+    const tool = b.pathfinder && b.pathfinder.bestHarvestTool ? b.pathfinder.bestHarvestTool(block) : null;
+    if (tool) await b.equip(tool, 'hand');
+    await b.dig(block);
+    return true;
+  } catch (e) { return false; }
+};
 
 // Each task returns { stop } or null. Only one long task runs per bot at a time.
 const TASKS = {
@@ -42,14 +82,20 @@ const TASKS = {
           const p = b.entity.position.floored();
           const feet = b.blockAt(p.offset(dx, 0, dz)), head = b.blockAt(p.offset(dx, 1, dz)), below = b.blockAt(p.offset(dx, -1, dz));
           if (careful && (liquid(feet) || liquid(head) || liquid(below) || (air(below) && air(feet)))) { c.say('Hazard ahead, stopped'); return c.finish(); }
-          let dug = false;
+          let actionDone = false;
+          if (!careful && (air(below) || liquid(below))) {
+            b.setControlState('forward', false);
+            if (await placeBlockAt(b, p.offset(dx, -1, dz))) actionDone = true;
+          }
           for (const blk of [feet, head]) {
             if (air(blk) || !run) continue;
             if (!blk.diggable) { c.say('Blocked by ' + blk.name); return c.finish(); }
-            b.setControlState('forward', false); await b.dig(blk); dug = true;
+            b.setControlState('forward', false);
+            await breakObstacle(b, blk);
+            actionDone = true;
           }
           if (run) b.setControlState('forward', true);
-          await sleep(dug ? 100 : 250);
+          await sleep(actionDone ? 100 : 250);
         } catch (e) { await sleep(500); }
       }
     })();
