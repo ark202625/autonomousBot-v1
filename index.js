@@ -82,18 +82,27 @@ const TASKS = {
     }, 300);
     return { stop: () => clearInterval(t) };
   },
-  guard(c, { target, careful, user }) {   // follows a player and fights hostile mobs near it
+  guard(c, { target, careful, user }) {   // follows a player or mob and fights hostile mobs near it
     const b = c.bot, name = target || user; let ent, last = 0;
-    const seen = () => b.players[name] && b.players[name].entity;
-    if (!seen()) { c.say(`Can't see ${name}`); return null; }
+    const findTarget = () => {
+      if (!name) return null;
+      if (b.players[name] && b.players[name].entity) return b.players[name].entity;
+      const lower = name.toLowerCase();
+      return b.nearestEntity(x => x !== b.entity && (
+        (x.username && x.username.toLowerCase() === lower) ||
+        (x.name && x.name.toLowerCase() === lower) ||
+        (x.type && x.type.toLowerCase() === lower)
+      ));
+    };
+    if (!findTarget()) { c.say(`Can't see ${name}`); return null; }
     const equipBestWeapon = () => {
       const w = b.inventory.items().find(i => /sword|_axe/.test(i.name));
       if (w) b.equip(w, 'hand').catch(() => {});
     };
     const t = setInterval(() => {
-      const e = seen();
+      const e = (ent && ent.isValid) ? ent : findTarget();
       if (e && e !== ent) { ent = e; b.pathfinder.setMovements(movements(b, careful)); b.pathfinder.setGoal(new goals.GoalFollow(e, 2), true); }
-      const m = b.nearestEntity(x => (x.type === 'hostile' || x.kind === 'Hostile mobs') && (x.position.distanceTo(b.entity.position) < 6 || (e && x.position.distanceTo(e.position) < 6)));
+      const m = b.nearestEntity(x => x !== b.entity && x !== e && (x.type === 'hostile' || x.kind === 'Hostile mobs') && (x.position.distanceTo(b.entity.position) < 6 || (e && x.position.distanceTo(e.position) < 6)));
       if (m) { equipBestWeapon(); b.lookAt(m.position.offset(0, m.height * .9, 0)); if (Date.now() - last > 600) { b.attack(m); last = Date.now(); } }
     }, 300);
     return { stop: () => { clearInterval(t); b.pathfinder.setGoal(null); } };
