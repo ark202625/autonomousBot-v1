@@ -122,6 +122,14 @@ class Ctl {
     b.loadPlugin(pathfinder);
     b.on('spawn', () => { this.status = 'online'; this.retries = 0; this.log('Spawned'); setTimeout(() => this.resume(), 1500); });
     b.on('death', () => this.stopTask());
+    b.on('entityHurt', (entity) => {
+      if (entity !== b.entity) return;
+      const attacker = b.nearestEntity(e => (e.type === 'hostile' || e.type === 'mob' || e.kind === 'Hostile mobs' || e.kind === 'Passive mobs') && e.position.distanceTo(b.entity.position) < 5);
+      if (attacker && attacker !== b.entity) {
+        b.lookAt(attacker.position.offset(0, attacker.height * 0.9, 0));
+        b.attack(attacker);
+      }
+    });
     b.on('chat', (u, m) => this.onChat(u, m)); b.on('whisper', (u, m) => this.onChat(u, m));
     b.on('kicked', r => { const t = typeof r === 'string' ? r : JSON.stringify(r); this.log('Kicked: ' + t); if (/banned/i.test(t)) { this.banned = true; this.log('Banned: reconnect disabled'); } });
     b.on('error', e => this.log('Error: ' + e.message));
